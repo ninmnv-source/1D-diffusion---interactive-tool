@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transfert Thermique 1D — PETG</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=DM+Sans:wght@300;400;500;700&display=swap');
+
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface2: #1a2332;
+    --border: #1e2d42;
+    --text: #e2e8f0;
+    --text-muted: #64748b;
+    --accent-hot: #ff4d4d;
+    --accent-warm: #ff8c42;
+    --accent-cool: #3b82f6;
+    --accent-cold: #06b6d4;
+    --gradient-hot: linear-gradient(135deg, #ff4d4d, #ff8c42);
+    --gradient-cool: linear-gradient(135deg, #3b82f6, #06b6d4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .header {
+    padding: 2rem 2.5rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(255,77,77,0.03) 0%, transparent 100%);
+  }
+
+  .header h1 {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+    background: var(--gradient-hot);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .header .subtitle {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-top: 0.3rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    min-height: calc(100vh - 80px);
+  }
+
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 1.5rem;
+    overflow-y: auto;
+  }
+
+  .sidebar h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+  }
+
+  .param-group { margin-bottom: 1.5rem; }
+  .param-group label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: 0.3rem;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .param-group input[type="range"] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+  }
+  .param-group input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent-warm);
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(255,140,66,0.4);
+  }
+  .param-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text);
+    margin-top: 0.2rem;
+  }
+  .content { padding: 1.5rem 2rem; display: flex; flex-direction: column; gap: 1.5rem; }
+  .chart-container { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; position: relative; }
+  .chart-title { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 1rem; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .chart-spatial { height: 340px; }
+  .chart-temporal { height: 280px; }
+  .controls-row { display: flex; gap: 1rem; align-items: center; }
+  .btn { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; font-weight: 500; padding: 0.55rem 1.2rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); cursor: pointer; transition: all 0.2s; }
+  .btn:hover { border-color: var(--accent-warm); box-shadow: 0 0 12px rgba(255,140,66,0.15); }
+  .btn.active { background: var(--gradient-hot); border-color: transparent; color: white; }
+  .time-display { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; font-weight: 700; color: var(--accent-warm); margin-left: auto; }
+  .legend { display: flex; gap: 1.5rem; margin-top: 0.5rem; }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+  .stat-label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+  .stat-value { font-family: 'JetBrains Mono', monospace; font-size: 1.3rem; font-weight: 700; margin-top: 0.3rem; }
+  .hot { color: var(--accent-hot); }
+  .warm { color: var(--accent-warm); }
+  .cool { color: var(--accent-cool); }
+  .cold { color: var(--accent-cold); }
+  .time-slider-container { padding: 0 0.5rem; flex: 1; }
+  .time-slider-container input[type="range"] { width: 100%; -webkit-appearance: none; height: 6px; background: linear-gradient(90deg, var(--accent-cool), var(--accent-warm), var(--accent-hot)); border-radius: 3px; outline: none; }
+  .time-slider-container input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: white; cursor: pointer; box-shadow: 0 0 10px rgba(255,140,66,0.5); }
+  .error-chart { height: 200px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Transfert Thermique 1D — PETG</h1>
+  <div class="subtitle">Crank-Nicolson vs Solution Analytique · Jet impactant + Convection naturelle</div>
+</div>
+<div class="main-grid">
+  <div class="sidebar">
+    <h3>Propriétés matériau</h3>
+    <div class="param-group"><label>Conductivité k (W/m·K)</label><input type="range" id="sliderK" min="0.10" max="0.35" step="0.01" value="0.20"><div class="param-value" id="valK">0.20</div></div>
+    <div class="param-group"><label>Masse volumique ρ (kg/m³)</label><input type="range" id="sliderRho" min="1100" max="1400" step="10" value="1270"><div class="param-value" id="valRho">1270</div></div>
+    <div class="param-group"><label>Capacité calorifique cp (J/kg·K)</label><input type="range" id="sliderCp" min="900" max="1500" step="10" value="1200"><div class="param-value" id="valCp">1200</div></div>
+    <h3>Conditions aux limites</h3>
+    <div class="param-group"><label>T_jet (°C)</label><input type="range" id="sliderTjet" min="100" max="400" step="5" value="260"><div class="param-value" id="valTjet">260</div></div>
+    <div class="param-group"><label>h₁ jet impactant (W/m²·K)</label><input type="range" id="sliderH1" min="20" max="200" step="1" value="93"><div class="param-value" id="valH1">93</div></div>
+    <div class="param-group"><label>h₂ conv. naturelle (W/m²·K)</label><input type="range" id="sliderH2" min="2" max="30" step="1" value="10"><div class="param-value" id="valH2">10</div></div>
+    <h3>Géométrie</h3>
+    <div class="param-group"><label>Épaisseur L (mm)</label><input type="range" id="sliderL" min="5" max="50" step="1" value="20"><div class="param-value" id="valL">20</div></div>
+    <h3>Simulation</h3>
+    <div class="param-group"><label>Durée (s)</label><input type="range" id="sliderDuration" min="10" max="600" step="5" value="120"><div class="param-value" id="valDuration">120</div></div>
+    <div class="param-group"><label>Nœuds spatiaux</label><input type="range" id="sliderNx" min="10" max="200" step="5" value="50"><div class="param-value" id="valNx">50</div></div>
+    <button class="btn active" id="btnRun" style="width:100%; margin-top:1rem;">▶ Recalculer</button>
+  </div>
+  <div class="content">
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">T surface (x=0)</div><div class="stat-value hot" id="statT0">20.0 °C</div></div>
+      <div class="stat-card"><div class="stat-label">T arrière (x=L)</div><div class="stat-value cool" id="statTL">20.0 °C</div></div>
+      <div class="stat-card"><div class="stat-label">Bi₁ = h₁L/k</div><div class="stat-value warm" id="statBi1">9.3</div></div>
+      <div class="stat-card"><div class="stat-label">Fo = αt/L²</div><div class="stat-value cold" id="statFo">0.00</div></div>
+    </div>
+    <div class="controls-row">
+      <button class="btn" id="btnPlay">▶ Animer</button>
+      <button class="btn" id="btnPause">⏸</button>
+      <button class="btn" id="btnReset">↺ Reset</button>
+      <div class="time-slider-container"><input type="range" id="timeSlider" min="0" max="1000" value="0"></div>
+      <div class="time-display" id="timeDisplay">t = 0.0 s</div>
+    </div>
+    <div class="chart-container chart-spatial">
+      <div class="chart-title">Profil de température T(x) à l'instant t</div>
+      <canvas id="canvasSpatial"></canvas>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-hot)"></div>Numérique (Crank-Nicolson)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cool)"></div>Analytique</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-warm); opacity:0.5"></div>Régime permanent</div>
+      </div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-title">Carte thermique T(x, t)</div>
+      <canvas id="canvasHeatmap" style="height:120px;"></canvas>
+    </div>
+    <div class="chart-container chart-temporal">
+      <div class="chart-title">Évolution temporelle T(t) en différentes positions</div>
+      <canvas id="canvasTemporal"></canvas>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-hot)"></div>x = 0 (surface)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-warm)"></div>x = L/4</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cool)"></div>x = L/2</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cold)"></div>x = L (arrière)</div>
+      </div>
+    </div>
+    <div class="chart-container error-chart">
+      <div class="chart-title">Erreur relative max |T_num - T_ana| / ΔT (%)</div>
+      <canvas id="canvasError"></canvas>
+    </div>
+  </div>
+</div>
+<script>
+class HeatSolver {
+  constructor(params) {
+    this.k = params.k; this.rho = params.rho; this.cp = params.cp;
+    this.alpha = this.k / (this.rho * this.cp);
+    this.L = params.L; this.h1 = params.h1; this.h2 = params.h2;
+    this.Tjet = params.Tjet; this.Tinf = params.Tinf || 20;
+    this.Nx = params.Nx; this.duration = params.duration;
+    this.dx = this.L / (this.Nx - 1);
+    this.dt = Math.min(2.0 * this.dx * this.dx / this.alpha, this.duration / 200);
+    this.Nt = Math.ceil(this.duration / this.dt) + 1;
+    this.dt = this.duration / (this.Nt - 1);
+    this.Fo = this.alpha * this.dt / (this.dx * this.dx);
+    this.Bi1 = this.h1 * this.L / this.k;
+    this.Bi2 = this.h2 * this.L / this.k;
+  }
+  steadyState() {
+    const { k, h1, h2, Tjet, Tinf, L, Nx } = this;
+    const thetaJet = Tjet - Tinf;
+    const denom_B = h2 / (k + h2 * L) + h1 / k;
+    const B = (h1 * thetaJet / k) / denom_B;
+    const A = -h2 * B / (k + h2 * L);
+    const Ts = new Float64Array(Nx);
+    for (let i = 0; i < Nx; i++) { const x = i * this.dx; Ts[i] = (A * x + B) + Tinf; }
+    return Ts;
+  }
+  findEigenvalues(numEigen = 30) {
+    const { Bi1, Bi2 } = this;
+    const eigenvalues = [];
+    const f = (mu) => { const denom = mu * mu - Bi1 * Bi2; if (Math.abs(denom) < 1e-12) return 1e15; return Math.tan(mu) - mu * (Bi1 + Bi2) / denom; };
+    const eps = 1e-10;
+    let searchStart = 0.01;
+    const searchStep = 0.01;
+    const maxMu = (numEigen + 5) * Math.PI;
+    let lastSign = Math.sign(f(searchStart));
+    let mu = searchStart;
+    while (eigenvalues.length < numEigen && mu < maxMu) {
+      const muNext = mu + searchStep;
+      const fNext = f(muNext);
+      const sNext = Math.sign(fNext);
+      if (sNext !== lastSign && lastSign !== 0 && sNext !== 0) {
+        let a = mu, b = muNext;
+        for (let iter = 0; iter < 100; iter++) {
+          const mid = (a + b) / 2;
+          const fMid = f(mid);
+          if (Math.abs(fMid) < eps || (b - a) < eps) { if (Math.abs(fMid) < 1.0) eigenvalues.push(mid); break; }
+          if (Math.sign(fMid) === lastSign) a = mid; else b = mid;
+        }
+      }
+      lastSign = sNext; mu = muNext;
+    }
+    return eigenvalues;
+  }
+  solveAnalytical(numEigen = 20) {
+    const { k, h1, h2, L, Nx, Nt, dx, dt, alpha, Tinf, Tjet } = this;
+    const Ts = this.steadyState();
+    const mus = this.findEigenvalues(numEigen);
+    if (mus.length === 0) return null;
+    const eigenData = mus.map(mu => {
+      const lam = mu / L;
+      const ratio = h1 / (k * lam);
+      let numInt = 0, denInt = 0;
+      for (let i = 0; i < Nx; i++) {
+        const x = i * dx;
+        const Xn = Math.cos(lam * x) + ratio * Math.sin(lam * x);
+        const thetaS = Ts[i] - Tinf;
+        const w = (i === 0 || i === Nx - 1) ? 0.5 : 1.0;
+        numInt += w * (-thetaS) * Xn * dx;
+        denInt += w * Xn * Xn * dx;
+      }
+      return { mu, lam, ratio, An: numInt / denInt };
+    });
+    const storeEvery = Math.max(1, Math.floor(Nt / 500));
+    const snapshots = []; const times = [];
+    for (let n = 0; n <= Nt; n += storeEvery) {
+      const t = n * dt;
+      const T = new Float64Array(Nx);
+      for (let i = 0; i < Nx; i++) {
+        const x = i * dx;
+        let thetaT = 0;
+        for (const ed of eigenData) {
+          const Xn = Math.cos(ed.lam * x) + ed.ratio * Math.sin(ed.lam * x);
+          thetaT += ed.An * Xn * Math.exp(-alpha * ed.lam * ed.lam * t);
+        }
+        T[i] = (Ts[i] - Tinf + thetaT) + Tinf;
+      }
+      snapshots.push(T); times.push(t);
+    }
+    return { snapshots, times, steadyState: Ts };
+  }
+  solveNumerical() {
+    const { k, rho, cp, alpha, L, h1, h2, Tjet, Tinf, Nx, Nt, dx, dt, Fo } = this;
+    const storeEvery = Math.max(1, Math.floor(Nt / 500));
+    const snapshots = []; const times = [];
+    let T = new Float64Array(Nx); T.fill(Tinf);
+    const a = new Float64Array(Nx); const b = new Float64Array(Nx);
+    const c = new Float64Array(Nx); const d = new Float64Array(Nx);
+    const r = Fo / 2;
+    for (let n = 0; n <= Nt; n++) {
+      if (n % storeEvery === 0) { snapshots.push(new Float64Array(T)); times.push(n * dt); }
+      if (n === Nt) break;
+      for (let i = 1; i < Nx - 1; i++) {
+        a[i] = -r; b[i] = 1 + 2 * r; c[i] = -r;
+        d[i] = r * T[i - 1] + (1 - 2 * r) * T[i] + r * T[i + 1];
+      }
+      { const coefH = h1 * dt / (rho * cp * dx / 2);
+        const coefK = k * dt / (rho * cp * (dx / 2) * dx);
+        a[0] = 0; b[0] = 1 + coefH / 2 + coefK / 2; c[0] = -coefK / 2;
+        d[0] = (1 - coefH / 2 - coefK / 2) * T[0] + (coefK / 2) * T[1] + coefH * Tjet; }
+      { const i = Nx - 1;
+        const coefH = h2 * dt / (rho * cp * dx / 2);
+        const coefK = k * dt / (rho * cp * (dx / 2) * dx);
+        a[i] = -coefK / 2; b[i] = 1 + coefH / 2 + coefK / 2; c[i] = 0;
+        d[i] = (coefK / 2) * T[i - 1] + (1 - coefH / 2 - coefK / 2) * T[i] + coefH * Tinf; }
+      const cp2 = new Float64Array(Nx); const dp = new Float64Array(Nx);
+      cp2[0] = c[0] / b[0]; dp[0] = d[0] / b[0];
+      for (let i = 1; i < Nx; i++) {
+        const m = b[i] - a[i] * cp2[i - 1];
+        cp2[i] = c[i] / m;
+        dp[i] = (d[i] - a[i] * dp[i - 1]) / m;
+      }
+      const Tnew = new Float64Array(Nx);
+      Tnew[Nx - 1] = dp[Nx - 1];
+      for (let i = Nx - 2; i >= 0; i--) Tnew[i] = dp[i] - cp2[i] * Tnew[i + 1];
+      T = Tnew;
+    }
+    return { snapshots, times, steadyState: this.steadyState() };
+  }
+}
+let solver, numResult, anaResult;
+let currentFrame = 0; let animating = false; let animId = null;
+function getParams() {
+  return {
+    k: parseFloat(document.getElementById('sliderK').value),
+    rho: parseFloat(document.getElementById('sliderRho').value),
+    cp: parseFloat(document.getElementById('sliderCp').value),
+    L: parseFloat(document.getElementById('sliderL').value) / 1000,
+    h1: parseFloat(document.getElementById('sliderH1').value),
+    h2: parseFloat(document.getElementById('sliderH2').value),
+    Tjet: parseFloat(document.getElementById('sliderTjet').value),
+    Tinf: 20,
+    Nx: parseInt(document.getElementById('sliderNx').value),
+    duration: parseFloat(document.getElementById('sliderDuration').value),
+  };
+}
+function compute() {
+  const params = getParams();
+  solver = new HeatSolver(params);
+  numResult = solver.solveNumerical();
+  anaResult = solver.solveAnalytical(20);
+  currentFrame = 0;
+  document.getElementById('timeSlider').max = numResult.snapshots.length - 1;
+  document.getElementById('timeSlider').value = 0;
+  drawAll();
+}
+function drawAll() { drawSpatial(); drawTemporal(); drawHeatmap(); drawError(); updateStats(); }
+function updateStats() {
+  const T = numResult.snapshots[currentFrame];
+  const t = numResult.times[currentFrame];
+  const params = getParams();
+  const alpha = params.k / (params.rho * params.cp);
+  const Fo = alpha * t / (params.L * params.L);
+  const Bi1 = params.h1 * params.L / params.k;
+  document.getElementById('statT0').textContent = T[0].toFixed(1) + ' °C';
+  document.getElementById('statTL').textContent = T[T.length - 1].toFixed(1) + ' °C';
+  document.getElementById('statBi1').textContent = Bi1.toFixed(1);
+  document.getElementById('statFo').textContent = Fo.toFixed(3);
+  document.getElementById('timeDisplay').textContent = 't = ' + t.toFixed(1) + ' s';
+}
+function tempToColor(T, Tmin, Tmax) {
+  let f = (T - Tmin) / (Tmax - Tmin); f = Math.max(0, Math.min(1, f));
+  const r = Math.floor(f < 0.5 ? f * 2 * 200 + 20 : 200 + f * 55);
+  const g = Math.floor(f < 0.5 ? 80 + f * 200 : 280 - f * 250);
+  const b2 = Math.floor(f < 0.3 ? 220 - f * 400 : Math.max(30, 100 - f * 100));
+  return `rgb(${Math.min(255,r)},${Math.min(255,g)},${Math.min(255,b2)})`;
+}
+function drawSpatial() {
+  const canvas = document.getElementById('canvasSpatial');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width - 48; canvas.height = 280;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const pad = { top: 10, bottom: 35, left: 55, right: 20 };
+  ctx.clearRect(0, 0, W, H);
+  const params = getParams();
+  const Tnum = numResult.snapshots[currentFrame];
+  const Tana = anaResult ? anaResult.snapshots[Math.min(currentFrame, anaResult.snapshots.length - 1)] : null;
+  const Tss = numResult.steadyState;
+  const Nx = Tnum.length;
+  const Tmin = params.Tinf - 5; const Tmax = params.Tjet + 10;
+  const xScale = (x) => pad.left + (x / params.L) * (W - pad.left - pad.right);
+  const yScale = (T) => pad.top + (1 - (T - Tmin) / (Tmax - Tmin)) * (H - pad.top - pad.bottom);
+  ctx.strokeStyle = '#1e2d42'; ctx.lineWidth = 0.5;
+  for (let T = Math.ceil(Tmin / 50) * 50; T <= Tmax; T += 50) {
+    const y = yScale(T);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'right';
+    ctx.fillText(T + '°C', pad.left - 8, y + 4);
+  }
+  for (let i = 0; i <= 4; i++) {
+    const x = (i / 4) * params.L; const xp = xScale(x);
+    ctx.fillStyle = '#64748b'; ctx.textAlign = 'center';
+    ctx.fillText((x * 1000).toFixed(0) + ' mm', xp, H - pad.bottom + 20);
+  }
+  ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(255,140,66,0.4)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < Nx; i++) {
+    const x = (i / (Nx - 1)) * params.L;
+    const px = xScale(x), py = yScale(Tss[i]);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+  if (Tana) {
+    ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i < Tana.length; i++) {
+      const x = (i / (Tana.length - 1)) * params.L;
+      const px = xScale(x), py = yScale(Tana[i]);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath();
+  for (let i = 0; i < Nx; i++) {
+    const x = (i / (Nx - 1)) * params.L;
+    const px = xScale(x), py = yScale(Tnum[i]);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+function drawTemporal() {
+  const canvas = document.getElementById('canvasTemporal');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width - 48; canvas.height = 220;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const pad = { top: 10, bottom: 35, left: 55, right: 20 };
+  ctx.clearRect(0, 0, W, H);
+  const params = getParams();
+  const Nx = numResult.snapshots[0].length;
+  const positions = [0, Math.floor(Nx / 4), Math.floor(Nx / 2), Nx - 1];
+  const colors = ['#ff4d4d', '#ff8c42', '#3b82f6', '#06b6d4'];
+  const Tmin = params.Tinf - 5; const Tmax = params.Tjet + 10;
+  const tMax = params.duration;
+  const xScale = (t) => pad.left + (t / tMax) * (W - pad.left - pad.right);
+  const yScale = (T) => pad.top + (1 - (T - Tmin) / (Tmax - Tmin)) * (H - pad.top - pad.bottom);
+  ctx.strokeStyle = '#1e2d42'; ctx.lineWidth = 0.5;
+  for (let T = Math.ceil(Tmin / 50) * 50; T <= Tmax; T += 50) {
+    const y = yScale(T);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'right';
+    ctx.fillText(T + '°C', pad.left - 8, y + 4);
+  }
+  const tStep = tMax <= 60 ? 10 : tMax <= 300 ? 30 : 60;
+  for (let t = 0; t <= tMax; t += tStep) {
+    const xp = xScale(t);
+    ctx.fillStyle = '#64748b'; ctx.textAlign = 'center';
+    ctx.fillText(t + 's', xp, H - pad.bottom + 20);
+  }
+  const curTime = numResult.times[currentFrame];
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(xScale(curTime), pad.top); ctx.lineTo(xScale(curTime), H - pad.bottom); ctx.stroke();
+  ctx.setLineDash([]);
+  positions.forEach((posIdx, pi) => {
+    ctx.strokeStyle = colors[pi]; ctx.lineWidth = 2; ctx.beginPath();
+    for (let n = 0; n < numResult.snapshots.length; n++) {
+      const t = numResult.times[n]; const T = numResult.snapshots[n][posIdx];
+      const px = xScale(t), py = yScale(T);
+      n === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  });
+}
+function drawHeatmap() {
+  const canvas = document.getElementById('canvasHeatmap');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width - 48; canvas.height = 120;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const params = getParams();
+  const Tmin = params.Tinf; const Tmax = params.Tjet;
+  const ntSteps = numResult.snapshots.length;
+  const Nx = numResult.snapshots[0].length;
+  const cellW = W / ntSteps; const cellH = H / Nx;
+  for (let n = 0; n < ntSteps; n++) {
+    for (let i = 0; i < Nx; i++) {
+      const T = numResult.snapshots[n][i];
+      ctx.fillStyle = tempToColor(T, Tmin, Tmax);
+      ctx.fillRect(n * cellW, (Nx - 1 - i) * cellH, cellW + 1, cellH + 1);
+    }
+  }
+  const cursorX = currentFrame * cellW;
+  ctx.strokeStyle = 'white'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cursorX, 0); ctx.lineTo(cursorX, H); ctx.stroke();
+  ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono';
+  ctx.textAlign = 'left'; ctx.fillText('x=0 (chaud) ↑', 4, H - 4);
+  ctx.textAlign = 'right'; ctx.fillText('t →', W - 4, H - 4);
+}
+function drawError() {
+  const canvas = document.getElementById('canvasError');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width - 48; canvas.height = 150;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const pad = { top: 10, bottom: 35, left: 55, right: 20 };
+  ctx.clearRect(0, 0, W, H);
+  if (!anaResult) return;
+  const params = getParams();
+  const deltaT = params.Tjet - params.Tinf;
+  const nFrames = Math.min(numResult.snapshots.length, anaResult.snapshots.length);
+  const errors = [];
+  for (let n = 0; n < nFrames; n++) {
+    const Tnum = numResult.snapshots[n];
+    const Tana = anaResult.snapshots[n];
+    let maxErr = 0;
+    const len = Math.min(Tnum.length, Tana.length);
+    for (let i = 0; i < len; i++) {
+      maxErr = Math.max(maxErr, Math.abs(Tnum[i] - Tana[i]) / deltaT * 100);
+    }
+    errors.push({ t: numResult.times[n], err: maxErr });
+  }
+  const maxErrVal = Math.max(1, ...errors.map(e => e.err));
+  const tMax = params.duration;
+  const xScale = (t) => pad.left + (t / tMax) * (W - pad.left - pad.right);
+  const yScale = (e) => pad.top + (1 - e / maxErrVal) * (H - pad.top - pad.bottom);
+  ctx.strokeStyle = '#1e2d42'; ctx.lineWidth = 0.5;
+  for (let e = 0; e <= maxErrVal; e += Math.max(0.5, Math.ceil(maxErrVal / 4))) {
+    const y = yScale(e);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'right';
+    ctx.fillText(e.toFixed(1) + '%', pad.left - 8, y + 4);
+  }
+  ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 2; ctx.beginPath();
+  errors.forEach((pt, i) => {
+    const px = xScale(pt.t), py = yScale(pt.err);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+}
+const sliders = [
+  ['sliderK', 'valK'], ['sliderRho', 'valRho'], ['sliderCp', 'valCp'],
+  ['sliderTjet', 'valTjet'], ['sliderH1', 'valH1'], ['sliderH2', 'valH2'],
+  ['sliderL', 'valL'], ['sliderDuration', 'valDuration'], ['sliderNx', 'valNx']
+];
+sliders.forEach(([sid, vid]) => {
+  document.getElementById(sid).addEventListener('input', () => {
+    document.getElementById(vid).textContent = document.getElementById(sid).value;
+  });
+});
+document.getElementById('btnRun').addEventListener('click', () => { stopAnimation(); compute(); });
+document.getElementById('timeSlider').addEventListener('input', (e) => {
+  currentFrame = parseInt(e.target.value); drawAll();
+});
+document.getElementById('btnPlay').addEventListener('click', startAnimation);
+document.getElementById('btnPause').addEventListener('click', stopAnimation);
+document.getElementById('btnReset').addEventListener('click', () => {
+  stopAnimation(); currentFrame = 0;
+  document.getElementById('timeSlider').value = 0; drawAll();
+});
+function startAnimation() {
+  if (animating) return;
+  animating = true;
+  function step() {
+    if (!animating) return;
+    currentFrame++;
+    if (currentFrame >= numResult.snapshots.length) {
+      currentFrame = numResult.snapshots.length - 1; animating = false; return;
+    }
+    document.getElementById('timeSlider').value = currentFrame;
+    drawAll();
+    animId = requestAnimationFrame(step);
+  }
+  step();
+}
+function stopAnimation() {
+  animating = false;
+  if (animId) cancelAnimationFrame(animId);
+}
+window.addEventListener('resize', drawAll);
+compute();
+</script>
+</body>
+</html>
